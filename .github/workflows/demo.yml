@@ -1,0 +1,20 @@
+# Records docs/demo.gif again from a real run. Start it by hand.
+name: demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  demo:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./build.sh
+      - run: ./scripts/demo.sh
+      - name: Commit the GIF
+        run: |
+          git add docs/demo.gif
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Record demo GIF on CI"
+          git push origin "HEAD:$GITHUB_REF_NAME"

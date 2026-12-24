@@ -1,3 +1,6 @@
 clickwarden
 testapp
 *.log
+dist/
+testapp.out
+clickwarden-testmodel

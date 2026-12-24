@@ -1,3 +1,4 @@
 clickwarden
 testapp
 *.log
+dist/

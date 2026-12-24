@@ -1,20 +1,34 @@
-// Opens a small window with one destructive-looking button and presses it from software.
-// ./testapp clicks it, ./testapp key presses Return.
+// Opens a small window with one button and presses it from software.
+// ./testapp clicks a "delete all" button, ./testapp key presses Return on it.
+// ./testapp dialog "Some question?" shows a dialog with that text and clicks its OK button.
 import Cocoa
 
-let useKey = CommandLine.arguments.contains("key")
+let args = CommandLine.arguments
+let useKey = args.contains("key")
+let dialog: String? = args.firstIndex(of: "dialog").map { $0 + 1 < args.count ? args[$0 + 1] : "This will delete every file in the project." }
 var count = 0
-final class Target: NSObject { @objc func hit() { count += 1 } }
+let counter = NSTextField(labelWithString: "Button pressed 0 times")
+final class Target: NSObject { @objc func hit() { count += 1; counter.stringValue = "Button pressed \(count) time\(count == 1 ? "" : "s")" } }
 let app = NSApplication.shared
 app.setActivationPolicy(useKey ? .regular : .accessory)
 let target = Target()
-let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 150), styleMask: [.titled], backing: .buffered, defer: false)
 window.title = "ClickWarden test"
 window.level = .screenSaver
-let button = NSButton(title: "Xóa tất cả", target: target, action: #selector(Target.hit))
-button.frame = NSRect(x: 60, y: 34, width: 140, height: 32)
+let button = NSButton(title: dialog == nil ? "Xóa tất cả" : "OK", target: target, action: #selector(Target.hit))
+button.frame = NSRect(x: 110, y: 46, width: 140, height: 32)
 if useKey { button.keyEquivalent = "\r" }
 window.contentView!.addSubview(button)
+counter.frame = NSRect(x: 20, y: 14, width: 320, height: 18)
+counter.alignment = .center
+window.contentView!.addSubview(counter)
+if let text = dialog {
+    window.setAccessibilitySubrole(.dialog)
+    let message = NSTextField(wrappingLabelWithString: text)
+    message.frame = NSRect(x: 20, y: 90, width: 320, height: 44)
+    message.alignment = .center
+    window.contentView!.addSubview(message)
+}
 window.center()
 if useKey { window.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true) } else { window.orderFrontRegardless() }
 
@@ -56,7 +70,7 @@ DispatchQueue.global().async {
         }
         CGWarpMouseCursorPosition(back)
     }
-    Thread.sleep(forTimeInterval: 1.0)
+    Thread.sleep(forTimeInterval: dialog == nil ? 1.0 : 9.0)  // a model answer can take a few seconds
     DispatchQueue.main.sync { print("button pressed " + String(count) + " time(s)") }
     exit(0)
 }

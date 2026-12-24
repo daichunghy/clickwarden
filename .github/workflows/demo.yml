@@ -1,34 +1,18 @@
-name: e2e
+# Records docs/demo.gif again from a real run. Start it by hand.
+name: demo
 on:
-  push:
-    branches: [claude/project-thread-b2mg5b]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  e2e:
+  demo:
     runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - run: ./build.sh
-      - name: End-to-end test
-        run: |
-          code=0
-          ./scripts/e2e.sh > e2e.log 2>&1 || code=$?
-          cat e2e.log
-          echo "::notice title=e2e::$(awk '{printf "%s%%0A", $0}' e2e.log)"
-          exit $code
-      - name: Record the demo
-        if: always()
-        run: |
-          code=0
-          ./scripts/demo.sh > demo.log 2>&1 || code=$?
-          cat demo.log
-          echo "::notice title=demo::$(awk '{printf "%s%%0A", $0}' demo.log)"
-          exit $code
-      - name: Commit the demo
-        if: success()
+      - run: ./scripts/demo.sh
+      - name: Commit the GIF
         run: |
           git add docs/demo.gif
           git diff --cached --quiet && exit 0

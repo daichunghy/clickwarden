@@ -96,6 +96,9 @@ func staticTexts(in root: AXUIElement) -> String {
 
 // nil when the model can be used, otherwise why not.
 func modelProblem() -> String? {
+#if TEST_MODEL  // test builds only, see scripts/e2e.sh
+    return nil
+#else
 #if canImport(FoundationModels)
     if #available(macOS 26.0, *) {
         switch SystemLanguageModel.default.availability {
@@ -105,9 +108,13 @@ func modelProblem() -> String? {
     }
 #endif
     return "needs macOS 26 or later"
+#endif
 }
 
 func modelSaysSafe(button: String, dialog: String) async -> Bool {
+#if TEST_MODEL  // stands in for the model so the hold-and-press-again path can be tested
+    return dialog.contains("saved")
+#else
 #if canImport(FoundationModels)
     if #available(macOS 26.0, *) {
         let session = LanguageModelSession(instructions: """
@@ -125,6 +132,7 @@ func modelSaysSafe(button: String, dialog: String) async -> Bool {
     }
 #endif
     return false
+#endif
 }
 
 // MARK: - Event tap

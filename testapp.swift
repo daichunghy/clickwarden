@@ -1,12 +1,14 @@
 // Opens a small window with one button and presses it from software.
 // ./testapp clicks a "delete all" button, ./testapp key presses Return on it.
 // ./testapp dialog "Some question?" shows a dialog with that text and clicks its OK button.
+// ./testapp alert "Some question?" does the same with a real macOS alert.
 // ./testapp demo "Heading" [clickwarden.log] is the window recorded for the README.
 import Cocoa
 
 let args = CommandLine.arguments
 let useKey = args.contains("key")
 let dialog: String? = args.firstIndex(of: "dialog").map { $0 + 1 < args.count ? args[$0 + 1] : "This will delete every file in the project." }
+let alertText: String? = args.firstIndex(of: "alert").map { $0 + 1 < args.count ? args[$0 + 1] : "This will delete every file in the project." }
 let demo: String? = args.firstIndex(of: "demo").map { args[$0 + 1] }
 let logFile: String? = args.firstIndex(of: "demo").flatMap { $0 + 2 < args.count ? args[$0 + 2] : nil }
 var count = 0
@@ -54,7 +56,25 @@ logLine.frame = NSRect(x: 10, y: 14, width: 460, height: 16)
 logLine.alignment = .center
 if demo != nil { window.contentView!.addSubview(logLine) }
 window.center()
-if useKey { window.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true) } else { window.orderFrontRegardless() }
+var pressTarget = button
+if let text = alertText {
+    let alert = NSAlert()
+    alert.messageText = text
+    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: "Cancel")
+    alert.layout()
+    pressTarget = alert.buttons[0]
+    // A timer, not the main queue, so the main queue keeps running while the alert is open.
+    Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
+        alert.window.level = .screenSaver
+        if alert.runModal() == .alertFirstButtonReturn { count += 1 }
+    }
+    app.activate(ignoringOtherApps: true)
+} else if useKey {
+    window.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true)
+} else {
+    window.orderFrontRegardless()
+}
 
 func focusedPid() -> pid_t {
     var value: CFTypeRef?
@@ -95,7 +115,7 @@ DispatchQueue.global().async {
     } else {
         var point = CGPoint.zero
         DispatchQueue.main.sync {
-            let r = window.convertToScreen(button.convert(button.bounds, to: nil))
+            let r = pressTarget.window!.convertToScreen(pressTarget.convert(pressTarget.bounds, to: nil))
             point = CGPoint(x: r.midX, y: NSScreen.screens[0].frame.height - r.midY)
         }
         var found: AXUIElement?
@@ -110,7 +130,7 @@ DispatchQueue.global().async {
         }
         if demo == nil { CGWarpMouseCursorPosition(back) }
     }
-    Thread.sleep(forTimeInterval: dialog == nil ? 1.0 : 9.0)  // a model answer can take a few seconds
+    Thread.sleep(forTimeInterval: dialog == nil && alertText == nil ? 1.0 : 9.0)  // a model answer can take a few seconds
     if demo != nil {
         DispatchQueue.main.sync { showLog() }
         Thread.sleep(forTimeInterval: 2.5)

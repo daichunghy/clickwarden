@@ -2,23 +2,31 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - run: ./build.sh
       - run: ./package.sh
+      - name: End-to-end test with real clicks and key presses
+        run: |
+          code=0
+          ./scripts/e2e.sh > e2e.log 2>&1 || code=$?
+          cat e2e.log
+          echo "::notice title=e2e::$(awk '{printf "%s%%0A", $0}' e2e.log)"
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: ClickWarden
           path: dist/*.zip
+  # A push to main with a new version number publishes that release.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -27,6 +35,12 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: ClickWarden
-      - run: gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --title "ClickWarden ${GITHUB_REF_NAME#v}" --generate-notes
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=$(ls ClickWarden-*.zip)
+          version=${zip#ClickWarden-}
+          version=${version%.zip}
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create "v$version" "$zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClickWarden $version" --notes "Unzip, move ClickWarden.app to Applications and open it. The app is not notarized, so macOS blocks the first start: allow it under System Settings, Privacy & Security, Open Anyway. Then give it Accessibility permission."

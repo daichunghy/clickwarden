@@ -1,11 +1,14 @@
 // Opens a small window with one button and presses it from software.
 // ./testapp clicks a "delete all" button, ./testapp key presses Return on it.
 // ./testapp dialog "Some question?" shows a dialog with that text and clicks its OK button.
+// ./testapp demo "Heading" [clickwarden.log] is the window recorded for the README.
 import Cocoa
 
 let args = CommandLine.arguments
 let useKey = args.contains("key")
 let dialog: String? = args.firstIndex(of: "dialog").map { $0 + 1 < args.count ? args[$0 + 1] : "This will delete every file in the project." }
+let demo: String? = args.firstIndex(of: "demo").map { args[$0 + 1] }
+let logFile: String? = args.firstIndex(of: "demo").flatMap { $0 + 2 < args.count ? args[$0 + 2] : nil }
 var count = 0
 let counter = NSTextField(labelWithString: "Button pressed 0 times")
 final class Target: NSObject { @objc func hit() { count += 1; counter.stringValue = "Button pressed \(count) time\(count == 1 ? "" : "s")" } }
@@ -29,6 +32,27 @@ if let text = dialog {
     message.alignment = .center
     window.contentView!.addSubview(message)
 }
+if let heading = demo {
+    window.setContentSize(NSSize(width: 480, height: 200))
+    let title = NSTextField(labelWithString: heading)
+    title.font = .boldSystemFont(ofSize: 20)
+    title.frame = NSRect(x: 0, y: 156, width: 480, height: 28)
+    title.alignment = .center
+    let subtitle = NSTextField(labelWithString: "A program clicks Delete all, the way an agent would.")
+    subtitle.frame = NSRect(x: 0, y: 130, width: 480, height: 18)
+    subtitle.alignment = .center
+    button.title = "Delete all"
+    button.frame = NSRect(x: 170, y: 80, width: 140, height: 32)
+    counter.font = .systemFont(ofSize: 15)
+    counter.frame = NSRect(x: 0, y: 46, width: 480, height: 22)
+    window.contentView!.addSubview(title)
+    window.contentView!.addSubview(subtitle)
+}
+let logLine = NSTextField(labelWithString: "")
+logLine.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+logLine.frame = NSRect(x: 10, y: 14, width: 460, height: 16)
+logLine.alignment = .center
+if demo != nil { window.contentView!.addSubview(logLine) }
 window.center()
 if useKey { window.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true) } else { window.orderFrontRegardless() }
 
@@ -40,10 +64,25 @@ func focusedPid() -> pid_t {
     }
     return owner
 }
+// The last thing ClickWarden printed about a blocked press.
+func showLog() {
+    guard let path = logFile, let text = try? String(contentsOfFile: path, encoding: .utf8),
+          let line = text.split(separator: "\n").last(where: { $0.hasPrefix("BLOCKED") }) else { return }
+    logLine.stringValue = "ClickWarden: " + line
+    logLine.textColor = .systemRed
+}
 func abort(_ reason: String) -> Never { print("aborted: " + reason); exit(2) }
 
 DispatchQueue.global().async {
-    Thread.sleep(forTimeInterval: 1.5)
+    if demo != nil {
+        DispatchQueue.main.sync {
+            // The window rectangle for the recorder, top-left origin.
+            let f = window.frame, h = NSScreen.screens[0].frame.height
+            print("rect \(Int(f.minX)),\(Int(h - f.maxY)),\(Int(f.width)),\(Int(f.height))")
+            fflush(stdout)
+        }
+    }
+    Thread.sleep(forTimeInterval: demo == nil ? 1.5 : 2.5)
     if useKey {
         // A Return key goes to whatever has focus, so only send it while nobody is typing and this window has focus.
         let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
@@ -64,13 +103,18 @@ DispatchQueue.global().async {
         if AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success { AXUIElementGetPid(found!, &owner) }
         if owner != getpid() { abort("something else is at that point") }
         let back = CGEvent(source: nil)!.location
+        if demo != nil { CGWarpMouseCursorPosition(point); Thread.sleep(forTimeInterval: 0.8) }
         for type in [CGEventType.leftMouseDown, CGEventType.leftMouseUp] {
             CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)!.post(tap: .cghidEventTap)
             Thread.sleep(forTimeInterval: 0.2)
         }
-        CGWarpMouseCursorPosition(back)
+        if demo == nil { CGWarpMouseCursorPosition(back) }
     }
     Thread.sleep(forTimeInterval: dialog == nil ? 1.0 : 9.0)  // a model answer can take a few seconds
+    if demo != nil {
+        DispatchQueue.main.sync { showLog() }
+        Thread.sleep(forTimeInterval: 2.5)
+    }
     DispatchQueue.main.sync { print("button pressed " + String(count) + " time(s)") }
     exit(0)
 }

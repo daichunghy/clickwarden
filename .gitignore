@@ -2,3 +2,4 @@ clickwarden
 testapp
 *.log
 dist/
+testapp.out

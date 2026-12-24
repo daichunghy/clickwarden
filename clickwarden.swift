@@ -237,21 +237,30 @@ final class MenuBar: NSObject {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let pause = NSMenuItem(title: "Pause blocking", action: #selector(toggle), keyEquivalent: "")
+    let model = NSMenuItem(title: "Use Apple Intelligence (experimental)", action: #selector(toggleModel), keyEquivalent: "")
     override init() {
         super.init()
         let menu = NSMenu()
         pause.target = self
         menu.addItem(status)
         menu.addItem(pause)
+        model.target = self
+        if modelProblem() != nil {
+            model.title = "Apple Intelligence not available"
+            model.action = nil
+        }
+        menu.addItem(model)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit ClickWarden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         item.menu = menu
         refresh()
     }
     @objc func toggle() { blockOn.toggle(); refresh() }
+    @objc func toggleModel() { useModel.toggle(); refresh() }
     func refresh(last: String? = nil) {
         item.button?.image = NSImage(systemSymbolName: blockOn ? "shield.lefthalf.filled" : "shield.slash", accessibilityDescription: "ClickWarden")
         pause.title = blockOn ? "Pause blocking" : "Resume blocking"
+        model.state = useModel ? .on : .off
         if tap == nil { status.title = "Waiting for Accessibility permission"; return }
         status.title = "Blocked: \(blockedCount)" + (last.map { " (last: \($0.prefix(40)))" } ?? "")
     }
@@ -295,9 +304,10 @@ if args.count == 4 && args[1] == "judge" {
     dispatchMain()
 }
 blockOn = !args.contains("--dry")
+// The model check is experimental, so it is off unless asked for.
 let problem = modelProblem()
-useModel = problem == nil && !args.contains("--no-ai")
-let modelStatus = useModel ? "Apple Intelligence: on." : "Apple Intelligence: off (\(problem ?? "--no-ai"))."
+useModel = problem == nil && args.contains("--ai")
+let modelStatus = useModel ? "Apple Intelligence: on (experimental)." : "Apple Intelligence: off (\(problem ?? "start with --ai to try it"))."
 if let i = args.firstIndex(of: "--seconds"), i + 1 < args.count, let s = Double(args[i + 1]) { DispatchQueue.main.asyncAfter(deadline: .now() + s) { exit(0) } }
 func announce() { print(blockOn ? "ClickWarden is on." : "ClickWarden is watching (dry run)."); print(modelStatus); fflush(stdout) }
 

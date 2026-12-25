@@ -52,7 +52,7 @@ Every change runs real clicks and Return presses on macOS 26 (GitHub's Apple sil
 ClickWarden is a safety net against mistakes. It is not a security boundary.
 
 - Clicks made through Accessibility actions (AXPress) or sent straight to an app process are not seen.
-- Shortcuts such as Command+Delete pass. So does Return inside a multi-line text box, including chat apps that send on Return.
+- Command+Delete outside text inputs and plain Return inside a multi-line text box are checked against the window's default button; other shortcuts and chat apps without an Accessibility default button still pass.
 - Buttons without a text label pass.
 - If an app answers too slowly, the click or key passes.
 - Remote desktop tools, remappers and some input methods resend your input from software, so ClickWarden blocks theirs too.

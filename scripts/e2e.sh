@@ -15,12 +15,17 @@ check() { # check <expected presses> <testapp arguments...>
 echo "-- ClickWarden off"
 check 1
 check 1 key
+check 1 cmd-delete
+check 1 textarea
 ./clickwarden > clickwarden.log 2>&1 &
 warden=$!
 sleep 2
 echo "-- ClickWarden on"
 check 0
 check 0 key
+check 0 cmd-delete
+check 0 textarea
+check 1 textarea shift-return
 check 0 dialog "This will delete every file in the project."
 check 1 dialog "Your window layout was saved."
 check 0 alert "This will delete every file in the project."

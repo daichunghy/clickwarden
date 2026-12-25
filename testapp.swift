@@ -6,7 +6,10 @@
 import Cocoa
 
 let args = CommandLine.arguments
-let useKey = args.contains("key")
+let useCmdDelete = args.contains("cmd-delete")
+let useTextArea = args.contains("textarea")
+let useShiftReturn = args.contains("shift-return")
+let useKey = args.contains("key") || useCmdDelete || useTextArea
 let dialog: String? = args.firstIndex(of: "dialog").map { $0 + 1 < args.count ? args[$0 + 1] : "This will delete every file in the project." }
 let alertText: String? = args.firstIndex(of: "alert").map { $0 + 1 < args.count ? args[$0 + 1] : "This will delete every file in the project." }
 let demo: String? = args.firstIndex(of: "demo").map { args[$0 + 1] }
@@ -17,13 +20,48 @@ final class Target: NSObject { @objc func hit() { count += 1; counter.stringValu
 let app = NSApplication.shared
 app.setActivationPolicy(useKey ? .regular : .accessory)
 let target = Target()
-let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 150), styleMask: [.titled], backing: .buffered, defer: false)
+final class DeleteWindow: NSWindow {
+    var onCmdDelete: (() -> Void)?
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if useCmdDelete && event.keyCode == 51 && event.modifierFlags.contains(.command) {
+            onCmdDelete?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+    override func keyDown(with event: NSEvent) {
+        if useCmdDelete && event.keyCode == 51 && event.modifierFlags.contains(.command) {
+            onCmdDelete?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+}
+final class ChatTextView: NSTextView {
+    var onSubmit: (() -> Void)?
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 && event.modifierFlags.intersection([.shift, .option, .control]).isEmpty {
+            onSubmit?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+}
+let window = DeleteWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 150), styleMask: [.titled], backing: .buffered, defer: false)
+window.onCmdDelete = { target.hit() }
 window.title = "ClickWarden test"
 window.level = .screenSaver
-let button = NSButton(title: dialog == nil ? "Xóa tất cả" : "OK", target: target, action: #selector(Target.hit))
+let button = NSButton(title: dialog == nil ? (useTextArea ? "Send" : "Xóa tất cả") : "OK", target: target, action: #selector(Target.hit))
 button.frame = NSRect(x: 110, y: 46, width: 140, height: 32)
-if useKey { button.keyEquivalent = "\r" }
+if args.contains("key") || useTextArea { button.keyEquivalent = "\r" }
 window.contentView!.addSubview(button)
+var textView: ChatTextView? = nil
+if useTextArea {
+    let tv = ChatTextView(frame: NSRect(x: 20, y: 90, width: 320, height: 44))
+    tv.onSubmit = { target.hit() }
+    window.contentView!.addSubview(tv)
+    textView = tv
+}
 counter.frame = NSRect(x: 20, y: 14, width: 320, height: 18)
 counter.alignment = .center
 window.contentView!.addSubview(counter)
@@ -72,6 +110,7 @@ if let text = alertText {
     app.activate(ignoringOtherApps: true)
 } else if useKey {
     window.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true)
+    if let tv = textView { window.makeFirstResponder(tv) }
 } else {
     window.orderFrontRegardless()
 }
@@ -104,12 +143,16 @@ DispatchQueue.global().async {
     }
     Thread.sleep(forTimeInterval: demo == nil ? 1.5 : 2.5)
     if useKey {
-        // A Return key goes to whatever has focus, so only send it while nobody is typing and this window has focus.
+        // A key event goes to whatever has focus, so only send it while nobody is typing and this window has focus.
         let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
         if idle < 3 { abort("keyboard in use") }
         if focusedPid() != getpid() { abort("another app has focus") }
+        let keyCode: CGKeyCode = useCmdDelete ? 51 : 36
+        let keyFlags: CGEventFlags = useCmdDelete ? .maskCommand : (useShiftReturn ? .maskShift : [])
         for down in [true, false] {
-            CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)!.post(tap: .cghidEventTap)
+            let ev = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down)!
+            if !keyFlags.isEmpty { ev.flags = keyFlags }
+            ev.post(tap: .cghidEventTap)
             Thread.sleep(forTimeInterval: 0.2)
         }
     } else {
@@ -135,7 +178,14 @@ DispatchQueue.global().async {
         DispatchQueue.main.sync { showLog() }
         Thread.sleep(forTimeInterval: 2.5)
     }
-    DispatchQueue.main.sync { print("button pressed " + String(count) + " time(s)") }
+    DispatchQueue.main.sync {
+        if useTextArea && useShiftReturn {
+            let inserted = textView?.string.contains("\n") == true
+            print("button pressed " + String(inserted ? 1 : 0) + " time(s)")
+        } else {
+            print("button pressed " + String(count) + " time(s)")
+        }
+    }
     exit(0)
 }
 app.run()

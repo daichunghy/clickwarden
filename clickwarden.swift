@@ -51,19 +51,30 @@ func element(at point: CGPoint) -> AXUIElement? {
     return found
 }
 
-let returnKey: Int64 = 36, enterKey: Int64 = 76, spaceKey: Int64 = 49
+let returnKey: Int64 = 36, enterKey: Int64 = 76, spaceKey: Int64 = 49, deleteKey: Int64 = 51
 
-// The button a key press would activate: the focused button, or for Return the default button of the focused window.
-func element(forKey code: Int64, target: pid_t) -> AXUIElement? {
+func focusedInfo(target: pid_t) -> (AXUIElement?, AXUIElement?, String?) {
     // Ask the app that receives the key. The system-wide focused app query fails in a command line process.
     _ = systemElement()  // sets the Accessibility timeout for this process
     let pid = target > 0 ? target : NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
     let app = AXUIElementCreateApplication(pid)
     let focused = child(app, kAXFocusedUIElementAttribute)
     let role = focused.flatMap { attribute($0, kAXRoleAttribute) as? String }
+    return (app, focused, role)
+}
+func isTextInputRole(_ role: String?) -> Bool {
+    guard let role = role else { return false }
+    return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, "AXSearchField"].contains(role)
+}
+
+// The button a key press would activate: the focused button, or for Return the default button of the focused window.
+func element(forKey code: Int64, target: pid_t, flags: CGEventFlags = []) -> AXUIElement? {
+    let (app, focused, role) = focusedInfo(target: target)
     if let button = focused, role == kAXButtonRole { return button }
-    if code == spaceKey || role == kAXTextAreaRole { return nil }
-    guard let window = child(app, kAXFocusedWindowAttribute) else { return nil }
+    if code == spaceKey { return nil }
+    // Keep Shift/Option/Control+Return passing in multiline inputs where those chords insert newlines.
+    if role == kAXTextAreaRole && !flags.intersection([.maskShift, .maskAlternate, .maskControl]).isEmpty { return nil }
+    guard let app = app, let window = child(app, kAXFocusedWindowAttribute) else { return nil }
     return child(window, kAXDefaultButtonAttribute)
 }
 
@@ -199,7 +210,12 @@ func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
     let isKey = type == .keyDown
     let point = event.location
     let keyTarget = pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
-    let current: () -> AXUIElement? = { isKey ? element(forKey: code, target: keyTarget) : element(at: point) }
+    let flags = event.flags
+    let current: () -> AXUIElement? = { isKey ? element(forKey: code, target: keyTarget, flags: flags) : element(at: point) }
+    func drop() -> Unmanaged<CGEvent>? {
+        if isKey { droppedKey = code } else { dropNextUp = true }
+        return blockOn ? nil : pass
+    }
     switch type {
     case .leftMouseUp:
         if dropNextUp { dropNextUp = false; return nil }
@@ -210,16 +226,21 @@ func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
     case .leftMouseDown:
         break
     case .keyDown:
+        if code == deleteKey && flags.contains(.maskCommand) {
+            let (_, _, role) = focusedInfo(target: keyTarget)
+            if !isTextInputRole(role) {
+                let label = flags.contains(.maskShift) ? "Command+Shift+Delete" : "Command+Delete"
+                report("shortcut", pid: pid, label: label)
+                return blockOn ? drop() : pass
+            }
+            return pass
+        }
         guard code == returnKey || code == enterKey || code == spaceKey else { return pass }
     default:
         return pass
     }
     guard let button = current() else { return pass }
     let label = texts(of: button)
-    func drop() -> Unmanaged<CGEvent>? {
-        if isKey { droppedKey = code } else { dropNextUp = true }
-        return blockOn ? nil : pass
-    }
     if let word = riskyWord(label) {
         report("word=\(word)", pid: pid, label: label)
         return blockOn ? drop() : pass
@@ -233,7 +254,6 @@ func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
     }
     guard useModel && blockOn else { return pass }
     if !asking {
-        let flags = event.flags
         askModel(label: label, dialog: dialog, pid: pid, current: current) { replay(type, at: point, code: code, flags: flags) }
     }
     return drop()

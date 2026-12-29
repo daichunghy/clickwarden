@@ -10,7 +10,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: ./build.sh
       - run: ./package.sh
       - name: End-to-end test with real clicks and key presses
@@ -20,7 +20,7 @@ jobs:
           cat e2e.log
           echo "::notice title=e2e::$(awk '{printf "%s%%0A", $0}' e2e.log)"
           exit $code
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ClickWarden
           path: dist/*.zip
@@ -32,7 +32,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: ClickWarden
       - name: Publish the release

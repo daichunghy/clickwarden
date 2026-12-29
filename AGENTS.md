@@ -12,12 +12,14 @@ macOS menu-bar safety tool that blocks software-posted clicks and key presses on
 - Do not claim on-device Apple Intelligence (`--ai`) has been tested with the real model unless verified on real hardware; document stand-in test coverage honestly.
 - Keep Accessibility/event-tap handling minimal and avoid unsafe shell execution in build/packaging scripts.
 
-## Checks (macOS)
+## Setup, build and tests (macOS)
 
 ```bash
 ./build.sh
 ./package.sh
 ./scripts/e2e.sh
 ```
+
+## Conventions
 
 See `.github/workflows/build.yml` for the exact CI build, packaging, E2E, and release flow.

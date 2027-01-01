@@ -194,7 +194,7 @@ DispatchQueue.global().async {
 }
 if traceKey {
     _ = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
-        print("TRACE received type=\(event.type.rawValue) code=\(event.keyCode) keyWindow=\(window.isKeyWindow)")
+        print("TRACE received type=\(event.type.rawValue) code=\(event.keyCode) keyWindow=\(window.isKeyWindow) chars=\(String(reflecting: event.characters)) ignoringModifiers=\(String(reflecting: event.charactersIgnoringModifiers)) flags=\(event.modifierFlags.rawValue) buttonEquivalent=\(String(reflecting: button.keyEquivalent))")
         return event
     }
 }

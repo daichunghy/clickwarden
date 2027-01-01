@@ -155,7 +155,9 @@ DispatchQueue.global().async {
         let keyFlags: CGEventFlags = useCmdDelete ? .maskCommand : (useShiftReturn ? .maskShift : [])
         for down in [true, false] {
             let ev = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down)!
-            if !keyFlags.isEmpty { ev.flags = keyFlags }
+            // Explicitly clear inherited modifier state for plain Return. A prior
+            // synthetic Command+Delete can otherwise leak Command into this event.
+            ev.flags = keyFlags
             ev.post(tap: .cghidEventTap)
             Thread.sleep(forTimeInterval: 0.2)
         }

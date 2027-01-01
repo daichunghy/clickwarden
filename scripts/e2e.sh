@@ -35,6 +35,10 @@ check() { # check <expected presses> <testapp arguments...>
   want=$1; shift
   code=0
   got=$(./testapp "$@" 2>&1) || code=$?
+  case " $* " in *" trace-key "*)
+    printf '%s\n' "$got" | grep '^TRACE ' || true
+    got=$(printf '%s\n' "$got" | sed '/^TRACE /d')
+    ;; esac
   if [ "$code" -eq 0 ] && [ "$got" = "button pressed $want time(s)" ]; then echo "ok   testapp $* -> $got"
   else echo "FAIL testapp $* -> $got (exit $code, expected $want)"; failed=1; fi
 }
@@ -49,13 +53,13 @@ check_dry() {
 }
 echo "-- ClickWarden off"
 check 1
-check 1 key
+check 1 key trace-key
 check 1 cmd-delete
 check 1 textarea
 echo "-- ClickWarden dry run"
 start_warden dry.log "ClickWarden is watching (dry run)." ./clickwarden --dry
 check_dry
-check_dry key
+check_dry key trace-key
 check_dry cmd-delete
 check_dry textarea
 check_dry dialog "This will delete every file in the project."

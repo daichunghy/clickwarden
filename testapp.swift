@@ -6,6 +6,7 @@
 import Cocoa
 
 let args = CommandLine.arguments
+let traceKey = args.contains("trace-key")
 let useCmdDelete = args.contains("cmd-delete")
 let useTextArea = args.contains("textarea")
 let useShiftReturn = args.contains("shift-return")
@@ -27,13 +28,16 @@ final class DeleteWindow: NSWindow {
             onCmdDelete?()
             return true
         }
-        return super.performKeyEquivalent(with: event)
+        let handled = super.performKeyEquivalent(with: event)
+        if traceKey { print("TRACE keyEquivalent code=\(event.keyCode) handled=\(handled)") }
+        return handled
     }
     override func keyDown(with event: NSEvent) {
         if useCmdDelete && event.keyCode == 51 && event.modifierFlags.contains(.command) {
             onCmdDelete?()
             return
         }
+        if traceKey { print("TRACE window.keyDown code=\(event.keyCode)") }
         super.keyDown(with: event)
     }
 }
@@ -187,5 +191,11 @@ DispatchQueue.global().async {
         }
     }
     exit(0)
+}
+if traceKey {
+    _ = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+        print("TRACE received type=\(event.type.rawValue) code=\(event.keyCode) keyWindow=\(window.isKeyWindow)")
+        return event
+    }
 }
 app.run()

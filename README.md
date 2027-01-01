@@ -45,7 +45,7 @@ To try it, leave ClickWarden running and start `./testapp` in a second terminal.
 
 ## Tested on
 
-Every change runs real clicks and Return presses on macOS 26 (GitHub's Apple silicon runners), with ClickWarden off and on. The first prototype was also run on macOS 27, Apple M3. The app is built for macOS 13 and later and includes an Intel slice; neither has been tried.
+Every change runs real clicks and Return presses on macOS 26 (GitHub's Apple silicon runners), with ClickWarden off, observing in dry-run mode, and blocking. Dry-run checks require risky actions to proceed and produce observation logs. The first prototype was also run on macOS 27, Apple M3. The app is built for macOS 13 and later and includes an Intel slice; neither has been tried.
 
 ## Limits
 

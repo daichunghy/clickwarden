@@ -6,6 +6,7 @@
 import Cocoa
 
 let args = CommandLine.arguments
+let traceKey = args.contains("trace-key")
 let useCmdDelete = args.contains("cmd-delete")
 let useTextArea = args.contains("textarea")
 let useShiftReturn = args.contains("shift-return")
@@ -27,13 +28,16 @@ final class DeleteWindow: NSWindow {
             onCmdDelete?()
             return true
         }
-        return super.performKeyEquivalent(with: event)
+        let handled = super.performKeyEquivalent(with: event)
+        if traceKey { print("TRACE keyEquivalent code=\(event.keyCode) handled=\(handled)") }
+        return handled
     }
     override func keyDown(with event: NSEvent) {
         if useCmdDelete && event.keyCode == 51 && event.modifierFlags.contains(.command) {
             onCmdDelete?()
             return
         }
+        if traceKey { print("TRACE window.keyDown code=\(event.keyCode)") }
         super.keyDown(with: event)
     }
 }
@@ -151,7 +155,9 @@ DispatchQueue.global().async {
         let keyFlags: CGEventFlags = useCmdDelete ? .maskCommand : (useShiftReturn ? .maskShift : [])
         for down in [true, false] {
             let ev = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down)!
-            if !keyFlags.isEmpty { ev.flags = keyFlags }
+            // Explicitly clear inherited modifier state for plain Return. A prior
+            // synthetic Command+Delete can otherwise leak Command into this event.
+            ev.flags = keyFlags
             ev.post(tap: .cghidEventTap)
             Thread.sleep(forTimeInterval: 0.2)
         }
@@ -187,5 +193,11 @@ DispatchQueue.global().async {
         }
     }
     exit(0)
+}
+if traceKey {
+    _ = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+        print("TRACE received type=\(event.type.rawValue) code=\(event.keyCode) keyWindow=\(window.isKeyWindow) chars=\(String(reflecting: event.characters)) ignoringModifiers=\(String(reflecting: event.charactersIgnoringModifiers)) flags=\(event.modifierFlags.rawValue) buttonEquivalent=\(String(reflecting: button.keyEquivalent))")
+        return event
+    }
 }
 app.run()
